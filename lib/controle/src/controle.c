@@ -93,6 +93,7 @@ void controleTask(void *pvParameters) {
             } else {
                 ESP_LOGI(TAG, "Dados da sonda enviados via fila com sucesso");
             }
+        }
         // Tempo de espera para a próxima iteração
         vTaskDelay(10 / portTICK_PERIOD_MS); // 10 ms delay
         
