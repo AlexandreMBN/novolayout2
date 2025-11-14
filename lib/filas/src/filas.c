@@ -38,7 +38,7 @@ esp_err_t inserirFilaSonda(uint16_t heatValue, int16_t lambdaValue, uint16_t hea
     
     // Verifica o número de elementos pendentes na fila
     uint32_t pendenciasFila = elementosFilaPendentes();
-    ESP_LOGI(TAG, "Elementos pendentes na fila: %d", pendenciasFila);
+    ESP_LOGI(TAG, "Elementos pendentes na fila: %u",  (unsigned int)pendenciasFila);
     
     // Envia os dados para a fila
     BaseType_t resultado = xQueueSend(filaDadosSonda, &dadosSonda, pdMS_TO_TICKS(TEMPO_ESPERA_FILA));

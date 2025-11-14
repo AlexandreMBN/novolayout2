@@ -19,7 +19,7 @@ adc_oneshot_unit_handle_t adc_init(){
         .bitwidth = ADC_BITWIDTH_12 // precisão/resolução de 12 bis
     };
 
-    // Configura os canais 4, 5, 6 e 7
+    // Configura os canais
     adc_oneshot_config_channel(adc1_handle, ADC_CHANNEL_4, &chan_config); // pino 32
     adc_oneshot_config_channel(adc1_handle, ADC_CHANNEL_3, &chan_config); // pino 39
     return adc1_handle;

@@ -1,4 +1,5 @@
 #include "controle.h"
+static const char *TAG = "SONDA_CONTROL";
 
 void initControle(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc_handle,  uint16_t *heatRef, uint16_t *lambdaRef){
     // Coloca o CJ125 em modo calibração
@@ -55,10 +56,8 @@ void controleTask(void *pvParameters) {
 
     // Inicializa o controle da sonda (calibração, pré-aquecimento, PWM)
     initControle(spi_cj125_handle, adc1_handle, &heatRef, &lambdaRef);
-    
-    // Dados da sonda
-    sonda_data_t dadosSonda;
 
+    // contador de iterações
     int cont=0;
 
     // Loop principal de controle da sonda
