@@ -23,8 +23,6 @@
     // Tempo de amostragem do controle 10 ms
     #define DT 0.01f
 
-    
-
     // Inicializa o controle da sonda
     void initControle(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc_handle,  uint16_t *heatRef, uint16_t *lambdaRef);
     

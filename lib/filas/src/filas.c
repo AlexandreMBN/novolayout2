@@ -1,6 +1,6 @@
 #include "filas.h"
 
-static const char *TAG = "GERENCIADOR FILAS";
+static const char *TAG = "FILAS";
 
 QueueHandle_t filaDadosSonda = NULL;
 
