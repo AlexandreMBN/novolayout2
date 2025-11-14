@@ -9,7 +9,7 @@
     #include "PID.h"
     #include "esp_log.h"
     // #include "mqtt_client_task.h"
-    #include "Filas.h"
+    #include "filas.h"
     
     // GPIO2, commonly used for onboard LED on ESP32
     #define LED_GPIO_PIN    GPIO_NUM_2  
@@ -23,7 +23,7 @@
     // Tempo de amostragem do controle 10 ms
     #define DT 0.01f
 
-    static const char *TAG = "SONDA_CONTROL";
+    
 
     // Inicializa o controle da sonda
     void initControle(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc_handle,  uint16_t *heatRef, uint16_t *lambdaRef);
