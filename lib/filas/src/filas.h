@@ -23,13 +23,19 @@
         uint32_t controlValue;    // Saída do PID
     } sonda_data_t;
     
+    // Inicializa a fila para dados da sonda
+    esp_err_t initFilaSonda(void);
+
     // Preenche a estrutura de dados da sonda
     sonda_data_t preencheDadosSonda(uint16_t heatValue, int16_t lambdaValue, uint16_t heatRef, uint16_t lambdaRef, uint16_t o2Percent, uint32_t controlValue);
 
+    // Escreve dados na fila da Sonda
     esp_err_t inserirFilaSonda(uint16_t heatValue, int16_t lambdaValue, uint16_t heatRef, uint16_t lambdaRef, uint16_t o2Percent, uint32_t controlValue);
     
+    // Lê dados da fila da Sonda
     esp_err_t removerFilaSonda(uint16_t *heatValue, int16_t *lambdaValue, uint16_t *heatRef, uint16_t *lambdaRef, uint16_t *o2Percent, uint32_t *controlValue);
     
+    // Retorna o número de elementos pendentes na fila da sonda
     uint32_t elementosFilaPendentes(void);
 
 #endif
