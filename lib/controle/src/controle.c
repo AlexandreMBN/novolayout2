@@ -87,7 +87,7 @@ void controleTask(void *pvParameters) {
         if (cont>=100){
             cont=0;
             // Envia dados para a fila da sonda
-            esp_err_t validacaoEscrita = inserirFilaSonda(heatValue, lambdaValue, heatRef, lambdaRef, o2Percent, sinalControle);
+            esp_err_t validacaoEscrita = inserirFilaDadoSonda(heatValue, lambdaValue, heatRef, lambdaRef, o2Percent, sinalControle);
             if (validacaoEscrita != ESP_OK) {
                 // Se a fila falhar, os dados ainda estarão nas variáveis globais
                 ESP_LOGW(TAG, "Não foi possível enviar dados da sonda via fila");
