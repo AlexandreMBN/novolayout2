@@ -4,7 +4,7 @@ A biblioteca ADCRIO foi desenvolvida para facilitar a configuração e leitura d
 
 ## Funcionalidades
 
-1. Inicialização do Conversor ADC:
+### 1. Inicialização do Conversor ADC
 
     A função ````adc_init()```` inicializa oconversor analógico-digital (ADC) do ESP32. A função configura o ADC, define os canais e os pinos de leitura a serem usados. Abaixo está o detalhamento dos canais e pinos configurados:
     - ADC1 (Canal 1): Usado para leitura no pino GPIO32 (ADC_CHANNEL_4).
@@ -14,11 +14,11 @@ A biblioteca ADCRIO foi desenvolvida para facilitar a configuração e leitura d
     - Atenuação de 12dB: Para uma tensão de referência de 3.3V.
     - Resolução de 12 bits: Para maior precisão nas leituras (4095 valores possíveis).
 
-2. Ajuste no Valor Lido
+### 2. Ajuste no Valor Lido
 
     A função ````adjust_adc_result()```` aplica um ajuste no valor lido do ADC, realizando uma conversão do valor lido em relação à tensão de referência. O ajuste considera uma referência de entrada de 3.3V e uma saída desejada de 2.5V. A função realiza uma escala e limita o valor final para garantir que ele esteja dentro da resolução do ADC (12 bits, ou 4095).
 
-3. Leitura do Valor ADC
+### 3. Leitura do Valor ADC
 
     A função ````adc_get()```` lê e retorna o valor do ADC para o canal escolhido, utilizando o identificador de unidade ADC (adc_handle). O valor lido é obtido diretamente do conversor e retornado para o usuário.
 
@@ -36,20 +36,20 @@ A biblioteca ADCRIO foi desenvolvida para facilitar a configuração e leitura d
 
 ## Exemplo de Uso
 
-````C
-#include "adcRio.h"
+    ````C
+        #include "adcRio.h"
 
-void app_main() {
-    // Inicializa o ADC
-    adc_oneshot_unit_handle_t adc_handle = adc_init();
+        void app_main() {
+            // Inicializa o ADC
+            adc_oneshot_unit_handle_t adc_handle = adc_init();
 
-    // Lê o valor do canal 4 (GPIO32)
-    uint16_t adc_value = adc_get(adc_handle, ADC_CHANNEL_4);
+            // Lê o valor do canal 4 (GPIO32)
+            uint16_t adc_value = adc_get(adc_handle, ADC_CHANNEL_4);
 
-    // Ajusta o valor do ADC
-    uint16_t adjusted_value = adjust_adc_result(adc_value);
+            // Ajusta o valor do ADC
+            uint16_t adjusted_value = adjust_adc_result(adc_value);
 
-    // Exibe o valor ajustado
-    printf("Valor ajustado: %u\n", adjusted_value);
-}
-````
+            // Exibe o valor ajustado
+            printf("Valor ajustado: %u\n", adjusted_value);
+        }
+    ````
