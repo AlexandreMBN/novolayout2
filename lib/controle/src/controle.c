@@ -78,7 +78,7 @@ void controleTask(void *pvParameters) {
         if ((erro < 125) && (erro > -125)){
             // Armazena o valor de saída do controlador
             lambdaValue = cj125_get_lambda(spi_cj125_handle, adc1_handle);
-            o2Percent = cj125_o2_calc(lambdaValue);
+            o2Percent = cj125_o2_calc(lambdaValue, lambdaRef);
 
         }else{
 
