@@ -9,7 +9,6 @@
 <body>
     <div>
         <div class="top-bar" style="display:flex; align-items:center; justify-content:flex-start; gap:12px; margin-bottom:12px;">
-            <button class="back-btn" onclick="history.back()" aria-label="Voltar">◀ Voltar</button>
             <h1>⚙️ Painel de Controle</h1>
         </div>
 
@@ -100,6 +99,7 @@
                                 <option value="sta">🌐 STA Config (WiFi Station)</option>
                                 <option value="mqtt">📡 MQTT Config (Cliente MQTT)</option>
                                 <option value="network">🌍 Network Config (Rede)</option>
+                                <option value="main">🛠️ Main Config (General Configuration)</option>
                             </select>
                         </div>
                         
@@ -129,7 +129,7 @@
                 <div style="margin-bottom: 25px;">
                     <details>
                         <summary style="color: #1C402C; font-size: 14px; margin-bottom: 15px; cursor: pointer; outline: none;">📥 Download de Configurações Atuais</summary>
-                    <h3 style="color: #1C402C; font-size: 14px; margin-bottom: 15px;">📥 Download de Configurações Atuais</h3>
+                    <!-- <h3 style="color: #1C402C; font-size: 14px; margin-bottom: 15px;">📥 Download de Configurações Atuais</h3> -->
                     
                     <div style="background: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #dee2e6;">
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
@@ -147,6 +147,9 @@
                             </button>
                             <button onclick="downloadConfig('network')" class="btn-config btn-secondary" style="font-size: 12px;">
                                 🌍 Network Config
+                            </button>
+                            <button onclick="downloadConfig('main')" class="btn-config btn-secondary" style="font-size: 12px;">
+                                🛠️ Main Config (General Configuration)
                             </button>
                         </div>
                         <small style="color: #6c757d; font-size: 11px; display: block; margin-top: 10px; text-align: center;">

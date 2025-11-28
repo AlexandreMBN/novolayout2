@@ -4,7 +4,7 @@
     #include "driver/spi_master.h"
     #include "adcRio.h"
     #include <stdio.h>
-    
+    #include "globalvar.h"
 
     /* Configuraçõe do SPI  */
     // Pinos do barramento de comunicação SPI HSPI
@@ -14,6 +14,8 @@
     #define  CS 5
     #define SPI VSPI_HOST
 
+    // estrutura do dispositivo conectado ao SPI
+    // spi_device_handle_t spi_cj125;
 
     // Parâmetos do dispositivo cj125
     #define SPICLOCKSPEED 10*1000 //10 kHz
@@ -42,18 +44,20 @@
     spi_device_handle_t cj125_init(void);
 
     // Escreve no barramento SPI
+    //void spi_write_single(spi_device_handle_t spi_handle, uint8_t *dado, uint8_t *rc_dado);
     void spi_write_single(spi_device_handle_t spi_handle, uint8_t dado, uint8_t rc_dado, uint16_t *rc_resposta);
-    
-    // Realiza a transferência de 16 bits via SPI
     esp_err_t spi_transfer_16(spi_device_handle_t spi_handle, uint16_t tx_word, uint16_t *rx_word);
-   
+    
+    // Ler o barremento SPI
+    void spi_read_single(spi_device_handle_t spi_handle, uint8_t *dado);
+    
     // Manda e recebe mensagens do CJ125
     uint8_t cj125_rx_tx_byte(spi_device_handle_t spi_cj125, uint8_t addr, uint8_t data);
     
+    
     // Limpa o barramento
     void cj125_err_clear(spi_device_handle_t spi_cj125);
-    
-    // Coloca o CJ125 em modo calibração
+
     bool cj125_calib_mode(spi_device_handle_t spi_cj125);
     
     // Configura o CJ125 no modo sensor
@@ -65,7 +69,6 @@
     // Retorna a leitura lambda por meio do conversor AC
     uint16_t cj125_get_lambda(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc_handle);
 
-    // Calcula o O2 a partir do valor do lambda
     uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef);
 
 #endif

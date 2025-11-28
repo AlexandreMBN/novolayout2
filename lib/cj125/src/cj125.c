@@ -1,7 +1,6 @@
 #include "cj125.h"
 #include "esp_log.h"
-// Para acesso às variáveis globais da sonda
-#include "globalvar.h"  
+#include "globalvar.h"  // Para acesso às variáveis globais da sonda
 // Erros
 esp_err_t status;
 
@@ -56,9 +55,19 @@ spi_device_handle_t cj125_init(void){
     return spi_cj125;
 }
 
-// Escreve no barramento SPI
 void spi_write_single(spi_device_handle_t spi_handle, uint8_t dado, uint8_t rc_dado, uint16_t *rc_resposta){
-  	uint16_t tx_word = 0;
+    // //  Configuração da transação
+    // spi_transaction_t spi_transaction_write = {
+    //     .length = 8 ,// Quantidade dos bits de transferência
+    //     .rx_buffer = rc_dado, // Armazena os dados recebidos
+    //     .tx_buffer= dado, // Envio dos dados
+    // };
+    // // Realiza a transação SPI (recebe a string)
+    // status = spi_device_transmit(spi_handle, &spi_transaction_write);
+    // // printf("Transmitido: %X\n",*((char *)spi_transaction_write.tx_buffer));
+	// uint8_t aux = dado;
+
+	uint16_t tx_word = 0;
 
     // Combine two bytes into one 16-bit word
     tx_word = ((uint16_t)(dado) << 8) | (uint16_t)(rc_dado);
@@ -68,7 +77,7 @@ void spi_write_single(spi_device_handle_t spi_handle, uint8_t dado, uint8_t rc_d
 
 }
 
-/* Envia 16 bits (uma palavra) e recebe 16 bits de resposta */
+/* envia 16 bits (uma palavra) e recebe 16 bits de resposta */
 esp_err_t spi_transfer_16(spi_device_handle_t spi_handle, uint16_t tx_word, uint16_t *rx_word) {
 	spi_transaction_t t;
 	memset(&t, 0, sizeof(t));
@@ -88,18 +97,38 @@ esp_err_t spi_transfer_16(spi_device_handle_t spi_handle, uint16_t tx_word, uint
 	return ESP_OK;
 }
 
-// Manda e recebe mensagens do CJ125
+
+void spi_read_single(spi_device_handle_t spi_handle, uint8_t *dado){
+    //  Configuração da transação
+    spi_transaction_t spi_transaction_read = {
+        .length = 8,//  Quantidade dos bits de transferência
+        .rxlength = 8,
+        .rx_buffer = dado, // Armazena os dados recebidos
+    };
+    // Realiza a transação SPI (recebe a string)
+    status = spi_device_transmit(spi_handle, &spi_transaction_read);
+    
+
+}
+
 uint8_t cj125_rx_tx_byte(spi_device_handle_t spi_cj125, uint8_t addr, uint8_t data){
 	
     uint16_t data_received=0;
 	uint8_t result = 0;
 	
+	//spi_write_single(spi_cj125, &addr, &data, &data_received);
 	spi_write_single(spi_cj125, addr, data, &data_received);
 	
-	
-	result = data_received>>8;
+	// printf("Add: %x\n",addr);
+	// printf("Dt: %x\n",data);
+	// printf("RC: %x\n",data_received);
 
+	result = data_received>>8;
+	//printf("rc: %x\n",result);
 	if (((result) | 199) == 239){
+		//spi_write_single(spi_cj125, &data,, &result);
+		//printf("rc 2: %x\n",data);
+		// printf("rc 2: %x\n",result);
 	}
 	else {
 		result = 255;		
@@ -109,18 +138,15 @@ uint8_t cj125_rx_tx_byte(spi_device_handle_t spi_cj125, uint8_t addr, uint8_t da
 
 }
 
-// Limpa o barramento do CJ125
 void cj125_err_clear(spi_device_handle_t spi_cj125){
-	// limpa o barramento com o DUMMY
 	if (cj125_rx_tx_byte(spi_cj125, CJ125DIAGREG,SPIDUMMY) != 255){
-		
+		// printf("Diferente de 255");
 	}else{
-		
+		// printf("igual a 255");
 	}
 	
 }
 
-// Coloca o CJ125 em modo calibração
 bool cj125_calib_mode(spi_device_handle_t spi_cj125){
 
 	// limpa o barramento
@@ -135,7 +161,6 @@ bool cj125_calib_mode(spi_device_handle_t spi_cj125){
 	return false;	
 }
 
-// Configura o CJ125 no modo sensor
 void cj125_sensor_mode(spi_device_handle_t spi_cj125){
 	cj125_err_clear(spi_cj125);
 	
@@ -144,27 +169,25 @@ void cj125_sensor_mode(spi_device_handle_t spi_cj125){
 	}
 }
 
-// Lê o valor do heat do CJ125
 uint16_t cj125_get_heat(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t  adc_handle){
 	// limpa o barramento
 	cj125_err_clear(spi_cj125);
 	// retorna o valor lido do conversor no canal 7
+	// uint16_t adc_mean_result = adc_get(adc2_handle, ADC_CHANNEL_4);
 	uint16_t adc_mean_result = adc_get(adc_handle, ADC_CHANNEL_3);
 
 	return adc_mean_result;
 }
 
-// Lê o valor do lambda do CJ125
-uint16_t cj125_get_lambda(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc_handle){	
-	// limpa o barramento
+uint16_t cj125_get_lambda(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc_handle){	// limpa o barramento
 	cj125_err_clear(spi_cj125);
 	// retorna o valor lido do conversor no canal 4
+	// uint16_t adc_mean_result = adc_get(adc2_handle, ADC_CHANNEL_7)
 	uint16_t adc_mean_result = adc_get(adc_handle, ADC_CHANNEL_4);
 	adc_mean_result = adjust_adc_result(adc_mean_result);
 	return adc_mean_result;
 }
 
-// Calcula o O2 a partir do valor do lambda
 uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef){
 	
 	/*
@@ -177,9 +200,9 @@ uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef){
 	
 	------------
 	
-	Método 02 - IP de acordo com o datasheet da sonda LSU4.9
+	M�todo 02 - IP de acordo com o datasheet da sonda LSU4.9
 	
-	IP é dado de acordo com a equação a seguir	
+	IP � dado de acordo com a equa��o a seguir	
 	Vcj125 = (((float)lambda)*2.506*2.0)/(4095.0)	
 	IP = (Vcj125 - 1.5)/(0.0619*17.0)	
 	*/
@@ -189,14 +212,14 @@ uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef){
 	uint16_t mediaMovelO2=0;
 	float a,b,c,d,e;
 	
-	//Primeira calibração com gás (aceitável, o sensor parou de funcionnar no meio da calibração)
+	//Primeira calibra��o com g�s (aceit�vel, o sensor parou de funcionnar no meio da calibra��o)
 // 	float a = 0.0002485;
 // 	float b = -0.01106;
 // 	float c = 0.1488;
 // 	float d = 0.4297;
 // 	float e = 1.599;
 	
-	//Segunda calibração com gás
+	//Segunda Calibra��o com g�s
 // 	float a = 0.0001052;
 // 	float b = -0.004416;
 // 	float c = 0.04782;
@@ -212,10 +235,10 @@ uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef){
 	
 	//Ip = (Vcj125-1.5)/(0.0619*17);
 	Ip = (Vcj125- Vclambdaref)/(0.0619*17);
-	/* Método 02 */
+	/* M�todo 02 */
 	
 			
-	//oxigênio não pode ficar negativo...
+	//oxig�nio n�o pode ficar negativo...
 // 	if (Ip <= -0.0401)
 // 	{
 // 		o2=0;
@@ -224,7 +247,7 @@ uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef){
 	
 	//Calculo de O2
 	//o2=(Ip+0.0401)/0.1214;
-	o2=(Ip+0.0692)/0.1235;	// Planilha de calibração excel
+	o2=(Ip+0.0692)/0.1235;	// Planilha de calibra��o excel
 
 	if (o2<0)
 	{
@@ -236,7 +259,7 @@ uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef){
 	}
 	else if(o2 < 0.77)
 	{
-		//�rea 1 (0,1 a 1,8 do sensor) - Planilha de calibração excel
+		//�rea 1 (0,1 a 1,8 do sensor) - Planilha de calibra��o excel
 		a = 0;
 		b = -8.429;	
 		c = 11.71;
@@ -245,7 +268,7 @@ uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef){
 	} 
 	else if(o2 < 21)
 	{
-		//�rea 2+3 (1,9 a 21 do sensor) - Planilha de calibração excel
+		//�rea 2+3 (1,9 a 21 do sensor) - Planilha de calibra��o excel
 		a = 0.0001767;
 		b = -0.007928;
 		c = 0.1081;
@@ -276,7 +299,7 @@ uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef){
 	
 	O2=(uint16_t)(o2*100);	//*10
 	
-	//Media movel das 10 ultimas medições do % de O2
+	//Media movel das 10 ultimas medi��es do % de O2
 	mediaBufferO2[mediaBufferCounter++] = O2;
 	
 	if (mediaBufferCounter > 14)

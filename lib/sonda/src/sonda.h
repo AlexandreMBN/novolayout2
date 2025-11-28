@@ -10,14 +10,11 @@
     #define TIMER LEDC_TIMER_0
     #define PWMPIN 21
     #define PWMMAX 200000
-    
-    // Inicializa o PWM da sonda
+
     void sonda_init(void);
 
-    // Converte o valor do controle para o dutycycle e aciona o PWM
     void controle_2_pwm(uint32_t controle);
 
-    // Aplica uma rampa de pré-aquecimento da sonda
     void sonda_pre_heating_ramp(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc_handle);
 
 #endif

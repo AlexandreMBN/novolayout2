@@ -1,7 +1,6 @@
 #include "sonda.h"
 #include "esp_log.h"
 
-// Inicializa o PWM da sonda
 void sonda_init(void){
     // Configuração do timer do PWM
     ledc_timer_config_t timer_config = {
@@ -28,22 +27,19 @@ void sonda_init(void){
     ledc_channel_config(&channel_config);
 }
 
-// Converte o valor do controle para o dutycycle e aciona o PWM
 void controle_2_pwm(uint32_t controle){
-    // Converte o valor do controle (0-200000) para o dutycycle (0-65535)
-    uint32_t dutyCycle =  ( ((float)controle / PWMMAX) * 65535 ); 
+    uint32_t dutyCycle =  ( ((float)controle / PWMMAX) * 65535 ); // Converte o valor do controle (0-200000) para o dutycycle (0-65535)
     // Acionamento do PWM
     ledc_set_duty(SPEED_MODE, PWMCHANNEL, dutyCycle);
     // Atualiza para o hadware/sofware 
     ledc_update_duty(SPEED_MODE, PWMCHANNEL);
 }
 
-// Aplica uma rampa de pré-aquecimento da sonda
 void sonda_pre_heating_ramp(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc2_handle){   
     // Se a temperatura estiver menor do que o ponto de operação
-	uint16_t heat = cj125_get_heat(spi_cj125, adc2_handle);
+	uint16_t heat = cj125_get_heat(spi_cj125, adc2_handle);//cj125_get_heat(spi_cj125, adc_handle);
     if (heat > 850 ){
-        
+        // ESP_LOGI("TAG", "Aquecido");
 	}else{
 		// Tensão inicial da sonda em 4V
 		uint32_t vInit = 0.33*PWMMAX;	

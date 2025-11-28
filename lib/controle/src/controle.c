@@ -1,5 +1,4 @@
 #include "controle.h"
-static const char *TAG = "CONTROLE";
 
 void initControle(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc_handle,  uint16_t *heatRef, uint16_t *lambdaRef){
     // Coloca o CJ125 em modo calibração
@@ -36,7 +35,6 @@ void controleTask(void *pvParameters) {
     int16_t erro = 0;
     uint32_t sinalControle=0;
     
-    // Esses
     // Controlador
     float kp = 450.0f;
     float ki = 35.0f;
@@ -48,7 +46,6 @@ void controleTask(void *pvParameters) {
     int16_t lambdaValue = 0;
     uint16_t o2Percent=0;
 
-    // Esses
     // Variáveis de referência dos sensores
     uint16_t heatRef = 0;
     uint16_t lambdaRef = 0;
@@ -58,8 +55,10 @@ void controleTask(void *pvParameters) {
 
     // Inicializa o controle da sonda (calibração, pré-aquecimento, PWM)
     initControle(spi_cj125_handle, adc1_handle, &heatRef, &lambdaRef);
+    
+    // Dados da sonda
+    sonda_data_t dadosSonda;
 
-    // contador de iterações
     int cont=0;
 
     // Loop principal de controle da sonda
@@ -87,18 +86,18 @@ void controleTask(void *pvParameters) {
         if (cont>=100){
             cont=0;
             // Envia dados para a fila da sonda
-            esp_err_t validacaoEscrita = inserirFilaDadoSonda(heatValue, lambdaValue, heatRef, lambdaRef, o2Percent, sinalControle);
+            esp_err_t validacaoEscrita = inserirFilaSonda(heatValue, lambdaValue, heatRef, lambdaRef, o2Percent, sinalControle);
             if (validacaoEscrita != ESP_OK) {
                 // Se a fila falhar, os dados ainda estarão nas variáveis globais
                 ESP_LOGW(TAG, "Não foi possível enviar dados da sonda via fila");
             } else {
                 ESP_LOGI(TAG, "Dados da sonda enviados via fila com sucesso");
             }
-        }
         // Tempo de espera para a próxima iteração
         vTaskDelay(10 / portTICK_PERIOD_MS); // 10 ms delay
         
+        }
+    
+    
     }
-    
-    
 }
