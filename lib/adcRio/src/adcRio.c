@@ -61,41 +61,6 @@ uint16_t adc_get(adc_oneshot_unit_handle_t adc_handle, adc_channel_t channel){
     int valor_adc4;
     // Ler o valor do conversor
     adc_oneshot_read(adc_handle, channel, &valor_adc4);
+    valor_adc4 = adjust_adc_result(valor_adc4);
     return valor_adc4;
 }
-
-
-//int valor_adc4;adc_oneshot_read(adc1_handle, ADC_CHANNEL_4, &valor_adc4);
-// {
-// //	cli();
-
-// 	uint16_t result=0; 
-
-// 	//adc_correct();
-	
-// // 	switch (adc)
-// // 	{
-// // 		//ADCA
-// // 		case 0:
-// 		if (adcChan == 0)
-// 		{
-// 			result = adc_mean_result[0];
-// 		}
-// 		else if (adcChan == 1)
-// 		{
-// 			result = adc_mean_result[1];
-// 		}
-// 		else if (adcChan == 2)
-// 		{
-// 			result = adc_mean_result[2];
-// 		}
-// 		else if (adcChan == 3)
-// 		{
-// 			result = adc_mean_result[3];
-// 		}
-
-// //		break;
-// //	}
-// //	sei();
-// 	return result;
-// }

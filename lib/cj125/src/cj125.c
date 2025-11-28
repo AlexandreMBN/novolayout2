@@ -188,7 +188,7 @@ uint16_t cj125_get_lambda(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle
 	return adc_mean_result;
 }
 
-uint16_t cj125_o2_calc(int16_t lambda){
+uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef){
 	
 	/*
 	Método 01 - Calculo do IP de acordo com o material disponibilizado pelo alemão
@@ -229,8 +229,8 @@ uint16_t cj125_o2_calc(int16_t lambda){
 	/* Método 02 */
 	Vcj125 = (((float)(lambda))*2.506*2.0)/(4095.0);
 	// Usa a variável global renomeada
-	extern volatile int16_t sonda_lambdaRef_sync;
-	Vclambdaref = (((float)(sonda_lambdaRef_sync))*2.506*2.0)/(4095.0);
+	
+	Vclambdaref = (((float)(lambdaRef))*2.506*2.0)/(4095.0);
 	
 	
 	//Ip = (Vcj125-1.5)/(0.0619*17);

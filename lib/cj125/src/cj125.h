@@ -69,6 +69,6 @@
     // Retorna a leitura lambda por meio do conversor AC
     uint16_t cj125_get_lambda(spi_device_handle_t spi_cj125, adc_oneshot_unit_handle_t adc_handle);
 
-    uint16_t cj125_o2_calc(int16_t lambda);
+    uint16_t cj125_o2_calc(int16_t lambda, uint16_t lambdaRef);
 
 #endif
