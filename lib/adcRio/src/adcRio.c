@@ -61,6 +61,6 @@ uint16_t adc_get(adc_oneshot_unit_handle_t adc_handle, adc_channel_t channel){
     int valor_adc4;
     // Ler o valor do conversor
     adc_oneshot_read(adc_handle, channel, &valor_adc4);
-    valor_adc4 = adjust_adc_result(valor_adc4);
+   
     return valor_adc4;
 }

@@ -214,7 +214,7 @@ void sonda_control_task(void *pvParameters) {
         if ((erro < 125) && (erro > -125)){
             lambdaValue = cj125_get_lambda(spi_cj125_handle, adc1_handle);
             
-            o2Percent = cj125_o2_calc(lambdaValue);//Cálculo do %O2
+            o2Percent = cj125_o2_calc(lambdaValue, lambdaRef);//Cálculo do %O2
 
         }else{
 
