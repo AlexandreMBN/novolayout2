@@ -3066,6 +3066,7 @@ esp_err_t start_web_server() {
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/js/wifi-status.js", .method = HTTP_GET, .handler = js_handler });
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/js/ap-config.js", .method = HTTP_GET, .handler = js_handler });
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/js/confirmation.js", .method = HTTP_GET, .handler = js_handler });
+    httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/js/config_manager.js", .method = HTTP_GET, .handler = js_handler });
     
     // Registra handlers para ações POST
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/config_mode_save", .method = HTTP_POST, .handler = config_mode_save_post_handler });
@@ -3124,11 +3125,9 @@ esp_err_t start_web_server() {
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/api/config/download/ap", .method = HTTP_GET, .handler = config_download_handler });
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/api/config/download/sta", .method = HTTP_GET, .handler = config_download_handler });
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/api/config/download/network", .method = HTTP_GET, .handler = config_download_handler });
+    httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/api/config/download/main", .method = HTTP_GET, .handler = config_download_handler });
     // Keep wildcard as fallback
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/api/config/download/*", .method = HTTP_GET, .handler = config_download_handler });
-    
-    // Registra handler para o JavaScript de gerenciamento de config
-    httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/js/config_manager.js", .method = HTTP_GET, .handler = js_handler });
     
     ESP_LOGI(TAG, "✅ WebServer iniciado com sucesso");
     return ESP_OK;
@@ -4468,6 +4467,46 @@ esp_err_t config_download_handler(httpd_req_t *req) {
         cJSON_AddStringToObject(json, "dns1", network_config.dns);
         cJSON_AddStringToObject(json, "dns2", "8.8.4.4"); // Default
         strcpy(filename, "network_config.json");
+    }
+    else if (strcmp(config_type, "main") == 0) {
+        // Carregar main_config.json diretamente do SPIFFS
+        FILE *f = fopen("/spiffs/config/main_config.json", "r");
+        if (f == NULL) {
+            // Tenta caminho alternativo
+            f = fopen("/spiffs/main_config.json", "r");
+        }
+        
+        if (f != NULL) {
+            fseek(f, 0, SEEK_END);
+            long fsize = ftell(f);
+            fseek(f, 0, SEEK_SET);
+            
+            if (fsize > 0 && fsize <= 4096) {
+                char *json_buffer = malloc(fsize + 1);
+                if (json_buffer) {
+                    size_t read_size = fread(json_buffer, 1, fsize, f);
+                    json_buffer[read_size] = '\0';
+                    json = cJSON_Parse(json_buffer);
+                    free(json_buffer);
+                }
+            }
+            fclose(f);
+        }
+        
+        // Se falhou ao carregar, cria JSON com valores padrão
+        if (!json) {
+            json = cJSON_CreateObject();
+            cJSON_AddBoolToObject(json, "rtu_enabled", false);
+            cJSON_AddBoolToObject(json, "tcp_enabled", false);
+            cJSON_AddBoolToObject(json, "AP_enabled", true);
+            cJSON_AddBoolToObject(json, "sta_enabled", false);
+            cJSON_AddBoolToObject(json, "web_enabled", true);
+            cJSON_AddBoolToObject(json, "log_main_flags", false);
+            cJSON_AddBoolToObject(json, "log_sonda_queue", false);
+            cJSON_AddBoolToObject(json, "log_sonda_values", false);
+            cJSON_AddBoolToObject(json, "log_modbus_tcp", false);
+        }
+        strcpy(filename, "main_config.json");
     }
     
     if (!json) {
