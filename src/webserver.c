@@ -4340,6 +4340,44 @@ esp_err_t config_upload_handler(httpd_req_t *req) {
                 "{\"success\": false, \"error\": \"Erro ao salvar Network config com backup duplo\"}");
         }
     }
+    else if (strcmp(config_type, "main") == 0) {
+        ESP_LOGI(TAG, "Processing Main config upload");
+        
+        // Salvar JSON diretamente no SPIFFS (main_config.json não tem estrutura C específica)
+        FILE *f = fopen("/spiffs/config/main_config.json", "w");
+        if (!f) {
+            // Tenta caminho alternativo
+            f = fopen("/spiffs/main_config.json", "w");
+        }
+        
+        if (f) {
+            char *json_string = cJSON_Print(json);
+            if (json_string) {
+                size_t written = fwrite(json_string, 1, strlen(json_string), f);
+                fclose(f);
+                free(json_string);
+                
+                if (written > 0) {
+                    result = ESP_OK;
+                    ESP_LOGI(TAG, "✅ Main config salvo com sucesso em SPIFFS");
+                    snprintf(response, sizeof(response), 
+                        "{\"success\": true, \"message\": \"Configuração Main salva com sucesso\"}");
+                } else {
+                    ESP_LOGE(TAG, "❌ Erro ao escrever Main config no SPIFFS");
+                    snprintf(response, sizeof(response), 
+                        "{\"success\": false, \"error\": \"Erro ao escrever arquivo Main config\"}");
+                }
+            } else {
+                fclose(f);
+                snprintf(response, sizeof(response), 
+                    "{\"success\": false, \"error\": \"Erro ao serializar JSON\"}");
+            }
+        } else {
+            ESP_LOGE(TAG, "❌ Erro ao abrir arquivo Main config para escrita");
+            snprintf(response, sizeof(response), 
+                "{\"success\": false, \"error\": \"Erro ao abrir arquivo Main config para escrita\"}");
+        }
+    }
     else {
         snprintf(response, sizeof(response), 
             "{\"success\": false, \"error\": \"Tipo de configuração não suportado: %s\"}", config_type);
