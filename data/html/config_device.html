@@ -187,7 +187,7 @@
         <div class="config-container">
             <div id="ap-section" class="config-card config-section">
                 <h2>📡 Configuração do Access Point (AP)
-                    <button id="toggle-ap" class="toggle-button active" onclick="toggleSection('ap', true)">✅ Ativo</button>
+                    <button id="toggle-ap" class="toggle-button active" onclick="toggleSection('ap')">✅ Ativo</button>
                 </h2>
                 
                 <form class="config-form" id="ap-form" action="/ap_config_save" method="post" enctype="application/x-www-form-urlencoded">
@@ -244,7 +244,7 @@
 
             <div id="rtu-section" class="config-card config-section" style="display: none;">
                 <h2>🔌 Configuração Modbus RTU
-                    <button id="toggle-rtu" class="toggle-button active" onclick="toggleSection('rtu', true)">✅ Ativo</button>
+                    <button id="toggle-rtu" class="toggle-button active" onclick="toggleSection('rtu')">✅ Ativo</button>
                 </h2>
                 
                 <form class="config-form" id="rtu-form" action="/rtu_config_save" method="post" enctype="application/x-www-form-urlencoded">
@@ -317,7 +317,7 @@
 
             <div id="tcp-section" class="config-card config-section" style="display: none;">
                 <h2>📶 Redes WiFi Disponíveis
-                    <button id="toggle-tcp" class="toggle-button active" onclick="toggleSection('tcp', true)">✅ Ativo</button>
+                    <button id="toggle-tcp" class="toggle-button active" onclick="toggleSection('tcp')">✅ Ativo</button>
                 </h2>
                 
                 <div class="wifi-scan-section">
@@ -403,7 +403,7 @@
 
             <div id="ethernet-section" class="config-card config-section" style="display: none;">
                 <h2>🔌 Configuração Ethernet
-                    <button id="toggle-ethernet" class="toggle-button active" onclick="toggleSection('ethernet', true)">✅ Ativo</button>
+                    <button id="toggle-ethernet" class="toggle-button active" onclick="toggleSection('ethernet')">✅ Ativo</button>
                 </h2>
                 
                 <div class="info-box">
@@ -499,7 +499,8 @@
     <script src="/js/scripts.js"></script>
     <script>
         // Função para alternar o estado de uma seção (ativar/desativar)
-        window.toggleSection = function(sectionId, enable) {
+        // persist: quando false, apenas reflete o estado na UI (não chama backend)
+        window.toggleSection = function(sectionId, enable, persist = true) {
             const section = document.getElementById(sectionId + '-section');
             const button = document.getElementById('toggle-' + sectionId);
             const form = document.getElementById(sectionId + '-form');
@@ -511,6 +512,12 @@
             // Determina a nova flag de ativação. Se 'enable' for passado, usa ele. Caso contrário, inverte o estado atual.
             const willEnable = (enable !== undefined) ? enable : !isEnabled;
 
+            // Se não há mudança de estado, não faz nada
+            if (willEnable === isEnabled) {
+                return;
+            }
+
+            // Atualizar UI imediatamente
             if (willEnable) {
                 // Ativar
                 section.classList.remove('disabled');
@@ -539,7 +546,51 @@
                 console.log(`Recurso ${sectionId.toUpperCase()} DESATIVADO (UI)`);
             }
 
-            // A lógica de persistência no backend deve ser adicionada aqui (ex: fetch('/api/config/toggle?feature=' + sectionId + '&state=' + willEnable))
+            // Enviar para o backend para salvar no main_config.json (apenas quando persist for true)
+            if (!persist) return;
+
+            fetch('/api/config/toggle', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    feature: sectionId,
+                    enabled: willEnable
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    console.log(`✅ ${sectionId.toUpperCase()} salvo no backend:`, data.message);
+                    
+                    // Se necessário reiniciar, mostrar notificação
+                    if (data.restart_required) {
+                        const msg = `Configuração salva!\n\n` +
+                                   `Para aplicar as mudanças, é necessário reiniciar o dispositivo.\n\n` +
+                                   `Deseja reiniciar agora?`;
+                        
+                        if (confirm(msg)) {
+                            // Aqui você pode adicionar uma chamada para reiniciar o dispositivo
+                            // Por exemplo: fetch('/api/system/restart', {method: 'POST'})
+                            alert('Dispositivo será reiniciado em alguns segundos...');
+                        }
+                    }
+                } else {
+                    console.error(`❌ Erro ao salvar ${sectionId}:`, data.message);
+                    alert('Erro ao salvar configuração: ' + data.message);
+                    
+                    // Reverter UI em caso de erro
+                    window.toggleSection(sectionId, !willEnable);
+                }
+            })
+            .catch(error => {
+                console.error(`❌ Erro de comunicação ao salvar ${sectionId}:`, error);
+                alert('Erro de comunicação com o dispositivo. As alterações não foram salvas.');
+                
+                // Reverter UI em caso de erro
+                window.toggleSection(sectionId, !willEnable, false);
+            });
         };
         
         // CÓDIGO ORIGINAL CONTINUA ABAIXO...
@@ -582,19 +633,19 @@
                         tcpBadge.style.color = data.tcp_enabled ? '#155724' : '#6c757d';
                     }
 
-                    // NOVO: Inicializar estado dos toggles (Assume Ativo se não houver lógica de backend no front)
-                    if (data.ap_enabled === false) window.toggleSection('ap', false);
-                    if (data.rtu_enabled === false) window.toggleSection('rtu', false);
-                    if (data.tcp_enabled === false) window.toggleSection('tcp', false);
-                    if (data.ethernet_enabled === false) window.toggleSection('ethernet', false);
+                    // NOVO: Inicializar estado dos toggles SEM persistir (apenas refletir UI)
+                    if (data.ap_enabled === false) window.toggleSection('ap', false, false);
+                    if (data.rtu_enabled === false) window.toggleSection('rtu', false, false);
+                    if (data.tcp_enabled === false) window.toggleSection('tcp', false, false);
+                    if (data.ethernet_enabled === false) window.toggleSection('ethernet', false, false);
                 }
             } catch (error) {
                 console.error('Erro ao carregar status Modbus:', error);
-                // NOVO: Garantir que os botões existem mesmo que o fetch falhe (caso AP não seja usado para servir)
-                window.toggleSection('ap', true); 
-                window.toggleSection('rtu', true);
-                window.toggleSection('tcp', true);
-                window.toggleSection('ethernet', true);
+                // NOVO: Garantir que os botões existem mesmo que o fetch falhe (apenas refletir UI)
+                window.toggleSection('ap', true, false); 
+                window.toggleSection('rtu', true, false);
+                window.toggleSection('tcp', true, false);
+                window.toggleSection('ethernet', true, false);
             }
         }
         

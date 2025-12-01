@@ -1,8 +1,9 @@
 {
-    "rtu_enabled": true,
-    "tcp_enabled": false,
+    "rtu_enabled": false,
+    "tcp_enabled": true,
     "AP_enabled": true,
     "sta_enabled": true,
+    "ethernet_enabled": false,
     "web_enabled": true,
     "log_main_flags": false,
     "log_sonda_queue": false,

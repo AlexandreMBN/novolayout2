@@ -276,6 +276,7 @@ esp_err_t config_download_handler(httpd_req_t *req);
 // Main config (main_config.json) handlers
 esp_err_t main_config_api_handler(httpd_req_t *req);
 esp_err_t main_config_save_handler(httpd_req_t *req);
+esp_err_t config_toggle_handler(httpd_req_t *req);
 
 
 
@@ -2814,17 +2815,72 @@ esp_err_t wifi_status_api_handler(httpd_req_t *req) {
 esp_err_t modbus_status_api_handler(httpd_req_t *req) {
     ESP_LOGI(TAG, "modbus_status_api_handler called");
     
+    // Valores padrão
+    bool rtu_enabled = modbus_rtu_enabled;
+    bool tcp_enabled = false;
+    bool ap_enabled = true;
+    bool ethernet_enabled = false;
+    
     // Carregar configuração TCP
     modbus_tcp_config_t tcp_config;
-    bool tcp_enabled = false;
     if (load_modbus_tcp_config(&tcp_config) == ESP_OK) {
         tcp_enabled = tcp_config.enabled;
     }
     
-    // Criar resposta JSON
+    // Carregar main_config.json para pegar todas as flags
+    FILE *f = fopen("/spiffs/config/main_config.json", "r");
+    if (!f) {
+        f = fopen("/spiffs/main_config.json", "r");
+    }
+    
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        long fsize = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        
+        if (fsize > 0 && fsize <= 4096) {
+            char *json_buffer = malloc(fsize + 1);
+            if (json_buffer) {
+                size_t read_size = fread(json_buffer, 1, fsize, f);
+                json_buffer[read_size] = '\0';
+                
+                cJSON *main_config = cJSON_Parse(json_buffer);
+                if (main_config) {
+                    // Ler as flags do arquivo
+                    cJSON *rtu_item = cJSON_GetObjectItem(main_config, "rtu_enabled");
+                    if (rtu_item && cJSON_IsBool(rtu_item)) {
+                        rtu_enabled = cJSON_IsTrue(rtu_item);
+                    }
+                    
+                    cJSON *tcp_item = cJSON_GetObjectItem(main_config, "tcp_enabled");
+                    if (tcp_item && cJSON_IsBool(tcp_item)) {
+                        tcp_enabled = cJSON_IsTrue(tcp_item);
+                    }
+                    
+                    cJSON *ap_item = cJSON_GetObjectItem(main_config, "AP_enabled");
+                    if (ap_item && cJSON_IsBool(ap_item)) {
+                        ap_enabled = cJSON_IsTrue(ap_item);
+                    }
+                    
+                    cJSON *eth_item = cJSON_GetObjectItem(main_config, "ethernet_enabled");
+                    if (eth_item && cJSON_IsBool(eth_item)) {
+                        ethernet_enabled = cJSON_IsTrue(eth_item);
+                    }
+                    
+                    cJSON_Delete(main_config);
+                }
+                free(json_buffer);
+            }
+        }
+        fclose(f);
+    }
+    
+    // Criar resposta JSON com todas as flags
     cJSON *response = cJSON_CreateObject();
-    cJSON_AddBoolToObject(response, "rtu_enabled", modbus_rtu_enabled);
+    cJSON_AddBoolToObject(response, "rtu_enabled", rtu_enabled);
     cJSON_AddBoolToObject(response, "tcp_enabled", tcp_enabled);
+    cJSON_AddBoolToObject(response, "ap_enabled", ap_enabled);
+    cJSON_AddBoolToObject(response, "ethernet_enabled", ethernet_enabled);
     
     char *json_str = cJSON_Print(response);
     cJSON_Delete(response);
@@ -3019,10 +3075,162 @@ esp_err_t modbus_tcp_status_api_handler(httpd_req_t *req) {
     return ESP_OK;
 }
 
+/**
+ * @brief POST API handler - Toggle de features no main_config.json
+ * Endpoint: /api/config/toggle
+ * Body: {"feature": "ap|rtu|tcp|ethernet", "enabled": true|false}
+ */
+esp_err_t config_toggle_handler(httpd_req_t *req) {
+    ESP_LOGI(TAG, "config_toggle_handler called");
+    
+    char buf[512];
+    int ret, remaining = req->content_len;
+    
+    if (remaining >= sizeof(buf)) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Content too long");
+        return ESP_FAIL;
+    }
+    
+    ret = httpd_req_recv(req, buf, remaining);
+    if (ret <= 0) {
+        if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
+            httpd_resp_send_408(req);
+        }
+        return ESP_FAIL;
+    }
+    buf[ret] = '\0';
+    
+    // Parse JSON
+    cJSON *root = cJSON_Parse(buf);
+    if (!root) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid JSON");
+        return ESP_FAIL;
+    }
+    
+    cJSON *feature_item = cJSON_GetObjectItem(root, "feature");
+    cJSON *enabled_item = cJSON_GetObjectItem(root, "enabled");
+    
+    if (!cJSON_IsString(feature_item) || !cJSON_IsBool(enabled_item)) {
+        cJSON_Delete(root);
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Missing or invalid fields");
+        return ESP_FAIL;
+    }
+    
+    const char *feature = cJSON_GetStringValue(feature_item);
+    bool enabled = cJSON_IsTrue(enabled_item);
+    
+    ESP_LOGI(TAG, "Toggle request: feature=%s, enabled=%s", feature, enabled ? "true" : "false");
+    
+    // Carregar main_config.json atual
+    FILE *f = fopen("/spiffs/config/main_config.json", "r");
+    if (!f) {
+        f = fopen("/spiffs/main_config.json", "r");
+    }
+    
+    cJSON *main_config = NULL;
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        long fsize = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        
+        char *file_content = malloc(fsize + 1);
+        if (file_content) {
+            fread(file_content, 1, fsize, f);
+            file_content[fsize] = '\0';
+            main_config = cJSON_Parse(file_content);
+            free(file_content);
+        }
+        fclose(f);
+    }
+    
+    // Se não conseguir carregar, criar novo
+    if (!main_config) {
+        ESP_LOGW(TAG, "Criando novo main_config.json");
+        main_config = cJSON_CreateObject();
+        cJSON_AddBoolToObject(main_config, "rtu_enabled", true);
+        cJSON_AddBoolToObject(main_config, "tcp_enabled", false);
+        cJSON_AddBoolToObject(main_config, "AP_enabled", true);
+        cJSON_AddBoolToObject(main_config, "sta_enabled", true);
+        cJSON_AddBoolToObject(main_config, "web_enabled", true);
+        cJSON_AddBoolToObject(main_config, "log_main_flags", false);
+        cJSON_AddBoolToObject(main_config, "log_sonda_queue", false);
+        cJSON_AddBoolToObject(main_config, "log_sonda_values", false);
+        cJSON_AddBoolToObject(main_config, "log_modbus_tcp", false);
+    }
+    
+    // Atualizar a feature correspondente
+    char feature_key[32];
+    if (strcmp(feature, "ap") == 0) {
+        strcpy(feature_key, "AP_enabled");
+    } else if (strcmp(feature, "rtu") == 0) {
+        strcpy(feature_key, "rtu_enabled");
+    } else if (strcmp(feature, "tcp") == 0) {
+        strcpy(feature_key, "tcp_enabled");
+    } else if (strcmp(feature, "ethernet") == 0) {
+        strcpy(feature_key, "ethernet_enabled");
+    } else {
+        cJSON_Delete(main_config);
+        cJSON_Delete(root);
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Unknown feature");
+        return ESP_FAIL;
+    }
+    
+    // Atualizar ou adicionar a chave
+    cJSON *existing = cJSON_GetObjectItem(main_config, feature_key);
+    if (existing) {
+        cJSON_SetBoolValue(existing, enabled);
+    } else {
+        cJSON_AddBoolToObject(main_config, feature_key, enabled);
+    }
+    
+    // Salvar de volta no arquivo
+    f = fopen("/spiffs/config/main_config.json", "w");
+    if (!f) {
+        f = fopen("/spiffs/main_config.json", "w");
+    }
+    
+    bool save_success = false;
+    if (f) {
+        char *json_string = cJSON_Print(main_config);
+        if (json_string) {
+            size_t written = fwrite(json_string, 1, strlen(json_string), f);
+            if (written > 0) {
+                save_success = true;
+                ESP_LOGI(TAG, "✅ main_config.json atualizado: %s=%s", feature_key, enabled ? "true" : "false");
+            }
+            free(json_string);
+        }
+        fclose(f);
+    }
+    
+    cJSON_Delete(main_config);
+    cJSON_Delete(root);
+    
+    // Preparar resposta
+    cJSON *response = cJSON_CreateObject();
+    cJSON_AddBoolToObject(response, "success", save_success);
+    
+    if (save_success) {
+        cJSON_AddStringToObject(response, "message", "Configuração salva com sucesso");
+        cJSON_AddBoolToObject(response, "restart_required", true);
+    } else {
+        cJSON_AddStringToObject(response, "message", "Erro ao salvar configuração");
+    }
+    
+    char *json_str = cJSON_Print(response);
+    cJSON_Delete(response);
+    
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_send(req, json_str, strlen(json_str));
+    free(json_str);
+    
+    return ESP_OK;
+}
+
 esp_err_t start_web_server() {
     if (server_handle != NULL) return ESP_OK;  // Servidor já está rodando
         httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-        config.max_uri_handlers = 64;  // Reduzir para economizar memória
+        config.max_uri_handlers = 80;  // Aumentado para suportar todos os handlers (atualmente 66)
         config.max_resp_headers = 16;  // Reduzir para economizar memória
         config.stack_size = 12288;  // AUMENTAR para 12KB (handlers com templates grandes)
     config.task_priority = 5;  // Prioridade média
@@ -3118,6 +3326,7 @@ esp_err_t start_web_server() {
     
     // Registra handlers para gerenciamento de configurações (somente root)
     ESP_LOGI(TAG, "Registering config management handlers");
+    httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/api/config/toggle", .method = HTTP_POST, .handler = config_toggle_handler });
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/api/config/upload", .method = HTTP_POST, .handler = config_upload_handler });
     // Register explicit download endpoints to avoid wildcard matching issues on some builds
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/api/config/download/rtu", .method = HTTP_GET, .handler = config_download_handler });
@@ -4508,36 +4717,52 @@ esp_err_t config_download_handler(httpd_req_t *req) {
     }
     else if (strcmp(config_type, "main") == 0) {
         // Carregar main_config.json diretamente do SPIFFS
+        ESP_LOGI(TAG, "Tentando carregar main_config.json");
         FILE *f = fopen("/spiffs/config/main_config.json", "r");
         if (f == NULL) {
+            ESP_LOGW(TAG, "Arquivo /spiffs/config/main_config.json não encontrado, tentando caminho alternativo");
             // Tenta caminho alternativo
             f = fopen("/spiffs/main_config.json", "r");
         }
         
         if (f != NULL) {
+            ESP_LOGI(TAG, "Arquivo main_config.json aberto com sucesso");
             fseek(f, 0, SEEK_END);
             long fsize = ftell(f);
             fseek(f, 0, SEEK_SET);
+            ESP_LOGI(TAG, "Tamanho do arquivo: %ld bytes", fsize);
             
             if (fsize > 0 && fsize <= 4096) {
                 char *json_buffer = malloc(fsize + 1);
                 if (json_buffer) {
                     size_t read_size = fread(json_buffer, 1, fsize, f);
                     json_buffer[read_size] = '\0';
+                    ESP_LOGI(TAG, "Conteúdo lido: %s", json_buffer);
                     json = cJSON_Parse(json_buffer);
+                    if (!json) {
+                        ESP_LOGE(TAG, "Erro ao parsear JSON do arquivo");
+                    }
                     free(json_buffer);
+                } else {
+                    ESP_LOGE(TAG, "Falha ao alocar memória para leitura do arquivo");
                 }
+            } else {
+                ESP_LOGE(TAG, "Tamanho de arquivo inválido: %ld", fsize);
             }
             fclose(f);
+        } else {
+            ESP_LOGE(TAG, "Não foi possível abrir main_config.json em nenhum dos caminhos");
         }
         
         // Se falhou ao carregar, cria JSON com valores padrão
         if (!json) {
+            ESP_LOGW(TAG, "Criando main_config.json com valores padrão");
             json = cJSON_CreateObject();
-            cJSON_AddBoolToObject(json, "rtu_enabled", false);
+            cJSON_AddBoolToObject(json, "rtu_enabled", true);
             cJSON_AddBoolToObject(json, "tcp_enabled", false);
             cJSON_AddBoolToObject(json, "AP_enabled", true);
-            cJSON_AddBoolToObject(json, "sta_enabled", false);
+            cJSON_AddBoolToObject(json, "sta_enabled", true);
+            cJSON_AddBoolToObject(json, "ethernet_enabled", false);
             cJSON_AddBoolToObject(json, "web_enabled", true);
             cJSON_AddBoolToObject(json, "log_main_flags", false);
             cJSON_AddBoolToObject(json, "log_sonda_queue", false);
