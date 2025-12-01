@@ -85,7 +85,8 @@ function downloadConfig(configType) {
         'ap': 'WiFi Access Point',
         'sta': 'WiFi Station', 
         'mqtt': 'MQTT Client',
-        'network': 'Network'
+        'network': 'Network',
+        'main': 'Main Configuration'
     };
     
     const url = `/api/config/download/${configType}`;
