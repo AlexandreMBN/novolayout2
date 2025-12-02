@@ -3819,6 +3819,51 @@ esp_err_t info_get_handler(httpd_req_t *req) {
     char ap_max_conn[8] = "4";
     char ap_status[32] = "Ativo";
 
+    // Tentar carregar do arquivo JSON em SPIFFS primeiro
+    {
+        char *ap_json_content = NULL;
+        if (load_file_content("/spiffs/config/ap_config.json", &ap_json_content) == ESP_OK && ap_json_content) {
+            cJSON *root = cJSON_Parse(ap_json_content);
+            if (root) {
+                cJSON *j_ssid = cJSON_GetObjectItemCaseSensitive(root, "ssid");
+                cJSON *j_password = cJSON_GetObjectItemCaseSensitive(root, "password");
+                cJSON *j_ip = cJSON_GetObjectItemCaseSensitive(root, "ip");
+                cJSON *j_channel = cJSON_GetObjectItemCaseSensitive(root, "channel");
+                cJSON *j_max_conn = cJSON_GetObjectItemCaseSensitive(root, "max_connections");
+
+                if (cJSON_IsString(j_ssid) && j_ssid->valuestring) {
+                    strncpy(ap_ssid, j_ssid->valuestring, sizeof(ap_ssid)-1);
+                    ap_ssid[sizeof(ap_ssid)-1] = '\0';
+                }
+                if (cJSON_IsString(j_password) && j_password->valuestring) {
+                    strncpy(ap_password, j_password->valuestring, sizeof(ap_password)-1);
+                    ap_password[sizeof(ap_password)-1] = '\0';
+                }
+                if (cJSON_IsString(j_ip) && j_ip->valuestring) {
+                    strncpy(ap_ip, j_ip->valuestring, sizeof(ap_ip)-1);
+                    ap_ip[sizeof(ap_ip)-1] = '\0';
+                }
+                if (cJSON_IsNumber(j_channel)) {
+                    uint8_t ch = (uint8_t)j_channel->valuedouble;
+                    snprintf(ap_channel, sizeof(ap_channel), "%d", ch);
+                } else if (cJSON_IsString(j_channel) && j_channel->valuestring) {
+                    strncpy(ap_channel, j_channel->valuestring, sizeof(ap_channel)-1);
+                    ap_channel[sizeof(ap_channel)-1] = '\0';
+                }
+                if (cJSON_IsNumber(j_max_conn)) {
+                    uint8_t mc = (uint8_t)j_max_conn->valuedouble;
+                    snprintf(ap_max_conn, sizeof(ap_max_conn), "%d", mc);
+                } else if (cJSON_IsString(j_max_conn) && j_max_conn->valuestring) {
+                    strncpy(ap_max_conn, j_max_conn->valuestring, sizeof(ap_max_conn)-1);
+                    ap_max_conn[sizeof(ap_max_conn)-1] = '\0';
+                }
+
+                cJSON_Delete(root);
+            }
+            free(ap_json_content);
+        }
+    }
+
     nvs_handle_t nvs_handle;
     esp_err_t err = nvs_open("ap_config", NVS_READONLY, &nvs_handle);
     if (err == ESP_OK) {
@@ -3828,6 +3873,17 @@ esp_err_t info_get_handler(httpd_req_t *req) {
         nvs_get_str(nvs_handle, "password", ap_password, &required_size);
         required_size = sizeof(ap_ip);
         nvs_get_str(nvs_handle, "ip", ap_ip, &required_size);
+        
+        // Ler channel e max_connections do NVS
+        uint8_t channel = 1;
+        uint8_t max_conn = 4;
+        if (nvs_get_u8(nvs_handle, "channel", &channel) == ESP_OK) {
+            snprintf(ap_channel, sizeof(ap_channel), "%d", channel);
+        }
+        if (nvs_get_u8(nvs_handle, "max_connections", &max_conn) == ESP_OK) {
+            snprintf(ap_max_conn, sizeof(ap_max_conn), "%d", max_conn);
+        }
+        
         nvs_close(nvs_handle);
     }
 
@@ -3891,8 +3947,42 @@ esp_err_t info_get_handler(httpd_req_t *req) {
         }
     }
 
+    // Informações do usuário atual
+    user_level_t current_user_level = load_user_level();
+    char user_level_str[32];
+    char user_permissions[64];
+    
+    // Variáveis para controlar visibilidade das seções
+    const char *show_basic_content = "";      // Para usuário padrão (adm)
+    const char *show_admin_content = "";      // Para administrador (root)
+    const char *hide_basic_content = "style='display:none;'";
+    const char *hide_admin_content = "style='display:none;'";
+    
+    if (current_user_level == USER_LEVEL_ADMIN) {
+        strcpy(user_level_str, "Administrador (root)");
+        strcpy(user_permissions, "Acesso Completo");
+        show_admin_content = "";
+        show_basic_content = hide_basic_content; // Admin não vê conteúdo básico
+    } else if (current_user_level == USER_LEVEL_BASIC) {
+        strcpy(user_level_str, "Usuário Padrão (adm)");
+        strcpy(user_permissions, "Acesso Limitado");
+        show_basic_content = "";
+        show_admin_content = hide_admin_content; // Básico não vê conteúdo admin
+    } else {
+        strcpy(user_level_str, "Não identificado");
+        strcpy(user_permissions, "Sem permissões");
+        show_basic_content = hide_basic_content;
+        show_admin_content = hide_admin_content;
+    }
+
     // Array de substituições
     const char *substitutions[] = {
+        // Informações do usuário
+        "USER_LEVEL", user_level_str,
+        "USER_PERMISSIONS", user_permissions,
+        "SHOW_BASIC_CONTENT", show_basic_content,
+        "SHOW_ADMIN_CONTENT", show_admin_content,
+        
         // ESP32 Info
         "CHIP_MODEL", chip_model,
         "CHIP_REVISION", chip_revision,
@@ -3904,7 +3994,7 @@ esp_err_t info_get_handler(httpd_req_t *req) {
         "MAC_ADDRESS", mac_address,
         
         // Program Info
-    "PROJECT_NAME", "Medidor de Combustão ESP32",
+        "PROJECT_NAME", "Medidor de Combustão MCT-210",
         "PROGRAM_VERSION", program_version,
         "COMPILE_DATE", compile_date,
         "COMPILE_TIME", compile_time,
@@ -3921,8 +4011,8 @@ esp_err_t info_get_handler(httpd_req_t *req) {
         
         // WiFi Info
         "WIFI_SSID", wifi_ssid,
-    "WIFI_PASSWORD_DISPLAY", wifi_password,
-    "WIFI_PASSWORD_PLAIN", wifi_password_plain,
+        "WIFI_PASSWORD_DISPLAY", wifi_password,
+        "WIFI_PASSWORD_PLAIN", wifi_password_plain,
         "WIFI_IP", wifi_ip,
         "WIFI_NETMASK", wifi_netmask,
         "WIFI_GATEWAY", wifi_gateway,
