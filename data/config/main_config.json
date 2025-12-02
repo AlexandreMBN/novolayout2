@@ -1,7 +1,7 @@
 {
-    "rtu_enabled": false,
-    "tcp_enabled": true,
-    "AP_enabled": true,
+    "rtu_enabled": true,
+    "tcp_enabled": false,
+    "AP_enabled": false,
     "sta_enabled": true,
     "ethernet_enabled": false,
     "web_enabled": true,

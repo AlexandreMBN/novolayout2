@@ -552,10 +552,11 @@ const char* get_mime_type(const char* filepath) {
 
 /**
  * Handler genérico para servir arquivos estáticos
+ * Usa envio em chunks para economizar memória
  */
 static esp_err_t static_file_handler(httpd_req_t *req) {
     const char *uri = req->uri;
-    char filepath[1024];  // Aumentado para evitar truncamento
+    char filepath[1024];
 
     // Constrói caminho do arquivo
     if (strcmp(uri, "/") == 0) {
@@ -566,12 +567,11 @@ static esp_err_t static_file_handler(httpd_req_t *req) {
     
     ESP_LOGI(TAG, "Serving static file: %s", filepath);
 
-    // Carrega conteúdo do arquivo
-    char *content = NULL;
-    esp_err_t ret = load_file_content(filepath, &content);
-    
-    if (ret != ESP_OK || !content) {
-        ESP_LOGE(TAG, "Failed to load file: %s", filepath);
+    // Abre arquivo
+    ensure_spiffs();
+    FILE *file = fopen(filepath, "r");
+    if (!file) {
+        ESP_LOGE(TAG, "Failed to open file: %s", filepath);
         httpd_resp_send_404(req);
         return ESP_FAIL;
     }
@@ -582,17 +582,36 @@ static esp_err_t static_file_handler(httpd_req_t *req) {
     
     // Adiciona headers anti-cache para desenvolvimento
     if (strstr(uri, ".css") || strstr(uri, ".js") || strstr(uri, ".html")) {
-        // Desabilita cache durante desenvolvimento
         httpd_resp_set_hdr(req, "Cache-Control", "no-cache, no-store, must-revalidate");
         httpd_resp_set_hdr(req, "Pragma", "no-cache");
         httpd_resp_set_hdr(req, "Expires", "0");
     }
     
-    // Envia resposta
-    esp_err_t result = httpd_resp_send(req, content, strlen(content));
+    // Envia arquivo em chunks de 1KB
+    #define CHUNK_SIZE 1024
+    char *chunk = malloc(CHUNK_SIZE);
+    if (!chunk) {
+        fclose(file);
+        ESP_LOGE(TAG, "Out of memory for chunk buffer");
+        return ESP_FAIL;
+    }
     
-    free(content);
-    return result;
+    size_t read_bytes;
+    while ((read_bytes = fread(chunk, 1, CHUNK_SIZE, file)) > 0) {
+        if (httpd_resp_send_chunk(req, chunk, read_bytes) != ESP_OK) {
+            ESP_LOGE(TAG, "Failed to send chunk");
+            free(chunk);
+            fclose(file);
+            return ESP_FAIL;
+        }
+    }
+    
+    // Envia chunk final vazio para indicar fim
+    httpd_resp_send_chunk(req, NULL, 0);
+    
+    free(chunk);
+    fclose(file);
+    return ESP_OK;
 }
 
 // Função helper para enviar páginas de confirmação usando template
@@ -653,39 +672,69 @@ static esp_err_t js_handler(httpd_req_t *req) {
     return static_file_handler(req);
 }
 
-// Root page - agora usa arquivo HTML
+// Root page - usa arquivo HTML diretamente (sem templates)
 esp_err_t root_get_handler(httpd_req_t *req) {
     ESP_LOGI(TAG, "Serving root page from HTML file");
     return static_file_handler(req);
 }
 
-// Páginas auxiliares - agora usam arquivos HTML
+// Páginas auxiliares - servem arquivos diretamente em chunks
 esp_err_t reset_get_handler(httpd_req_t *req) {
-    char *content = NULL;
-    esp_err_t ret = load_file_content("/spiffs/html/reset.html", &content);
+    ESP_LOGI(TAG, "Serving reset page");
     
-    if (ret != ESP_OK || !content) {
+    ensure_spiffs();
+    FILE *file = fopen("/spiffs/html/reset.html", "r");
+    if (!file) {
         return httpd_resp_send_404(req);
     }
     
     httpd_resp_set_type(req, "text/html");
-    esp_err_t result = httpd_resp_send(req, content, strlen(content));
-    free(content);
-    return result;
+    
+    #define CHUNK_SIZE 1024
+    char *chunk = malloc(CHUNK_SIZE);
+    if (!chunk) {
+        fclose(file);
+        return ESP_FAIL;
+    }
+    
+    size_t read_bytes;
+    while ((read_bytes = fread(chunk, 1, CHUNK_SIZE, file)) > 0) {
+        httpd_resp_send_chunk(req, chunk, read_bytes);
+    }
+    httpd_resp_send_chunk(req, NULL, 0);
+    
+    free(chunk);
+    fclose(file);
+    return ESP_OK;
 }
 
 esp_err_t exit_get_handler(httpd_req_t *req) {
-    char *content = NULL;
-    esp_err_t ret = load_file_content("/spiffs/html/exit.html", &content);
+    ESP_LOGI(TAG, "Serving exit page");
     
-    if (ret != ESP_OK || !content) {
+    ensure_spiffs();
+    FILE *file = fopen("/spiffs/html/exit.html", "r");
+    if (!file) {
         return httpd_resp_send_404(req);
     }
     
     httpd_resp_set_type(req, "text/html");
-    esp_err_t result = httpd_resp_send(req, content, strlen(content));
-    free(content);
-    return result;
+    
+    #define CHUNK_SIZE 1024
+    char *chunk = malloc(CHUNK_SIZE);
+    if (!chunk) {
+        fclose(file);
+        return ESP_FAIL;
+    }
+    
+    size_t read_bytes;
+    while ((read_bytes = fread(chunk, 1, CHUNK_SIZE, file)) > 0) {
+        httpd_resp_send_chunk(req, chunk, read_bytes);
+    }
+    httpd_resp_send_chunk(req, NULL, 0);
+    
+    free(chunk);
+    fclose(file);
+    return ESP_OK;
 }
 
 // Login processing handler - agora usa arquivo HTML para erro
@@ -737,18 +786,31 @@ esp_err_t do_login_handler(httpd_req_t *req) {
         }
     }
 
-    // Login inválido - usa arquivo HTML
-    char *content = NULL;
-    esp_err_t ret = load_file_content("/spiffs/html/login_invalid.html", &content);
-    
-    if (ret != ESP_OK || !content) {
+    // Login inválido - serve arquivo em chunks
+    ensure_spiffs();
+    FILE *file = fopen("/spiffs/html/login_invalid.html", "r");
+    if (!file) {
         return httpd_resp_send_404(req);
     }
     
     httpd_resp_set_type(req, "text/html");
-    esp_err_t result = httpd_resp_send(req, content, strlen(content));
-    free(content);
-    return result;
+    
+    #define CHUNK_SIZE 1024
+    char *chunk = malloc(CHUNK_SIZE);
+    if (!chunk) {
+        fclose(file);
+        return ESP_FAIL;
+    }
+    
+    size_t read_bytes;
+    while ((read_bytes = fread(chunk, 1, CHUNK_SIZE, file)) > 0) {
+        httpd_resp_send_chunk(req, chunk, read_bytes);
+    }
+    httpd_resp_send_chunk(req, NULL, 0);
+    
+    free(chunk);
+    fclose(file);
+    return ESP_OK;
 }
 
 // Handler da página administrativa - com substituições dos registradores
@@ -943,22 +1005,35 @@ static esp_err_t factory_reset_post_handler(httpd_req_t *req) {
     return ESP_OK;
 }
 
-// Login page - agora usa arquivo HTML
+// Login page - serve arquivo diretamente em chunks
 esp_err_t login_get_handler(httpd_req_t *req) {
-    ESP_LOGI(TAG, "login_get_handler called (serving login page from HTML file)");
+    ESP_LOGI(TAG, "Serving login page");
     
-    char *content = NULL;
-    esp_err_t ret = load_file_content("/spiffs/html/login.html", &content);
-    
-    if (ret != ESP_OK || !content) {
-        ESP_LOGE(TAG, "Failed to load login.html");
+    ensure_spiffs();
+    FILE *file = fopen("/spiffs/html/login.html", "r");
+    if (!file) {
+        ESP_LOGE(TAG, "Failed to open login.html");
         return httpd_resp_send_404(req);
     }
     
     httpd_resp_set_type(req, "text/html");
-    esp_err_t result = httpd_resp_send(req, content, strlen(content));
-    free(content);
-    return result;
+    
+    #define CHUNK_SIZE 1024
+    char *chunk = malloc(CHUNK_SIZE);
+    if (!chunk) {
+        fclose(file);
+        return ESP_FAIL;
+    }
+    
+    size_t read_bytes;
+    while ((read_bytes = fread(chunk, 1, CHUNK_SIZE, file)) > 0) {
+        httpd_resp_send_chunk(req, chunk, read_bytes);
+    }
+    httpd_resp_send_chunk(req, NULL, 0);
+    
+    free(chunk);
+    fclose(file);
+    return ESP_OK;
 }
 
 // Modbus server page - render current values and toggle RTU/TCP blocks (default RTU)
@@ -3231,11 +3306,17 @@ esp_err_t start_web_server() {
     if (server_handle != NULL) return ESP_OK;  // Servidor já está rodando
         httpd_config_t config = HTTPD_DEFAULT_CONFIG();
         config.max_uri_handlers = 80;  // Aumentado para suportar todos os handlers (atualmente 66)
-        config.max_resp_headers = 16;  // Reduzir para economizar memória
-        config.stack_size = 12288;  // AUMENTAR para 12KB (handlers com templates grandes)
-    config.task_priority = 5;  // Prioridade média
-    config.recv_wait_timeout = 10;  // Timeout de 10 segundos
-    config.send_wait_timeout = 10;  // Timeout de 10 segundos
+        config.max_resp_headers = 8;   // Reduzir para economizar memória (era 16)
+        config.stack_size = 8192;      // 8KB é suficiente com chunked transfer
+        config.core_id = 0;            // Core 0 (WiFi stack também usa este core)
+    config.task_priority = 5;      // Prioridade média
+    config.recv_wait_timeout = 10; // Timeout de 10 segundos
+    config.send_wait_timeout = 10; // Timeout de 10 segundos
+    config.lru_purge_enable = true;  // Habilitar limpeza automática de conexões antigas
+    config.backlog_conn = 5;       // Número de conexões pendentes (padrão 5)
+    
+    ESP_LOGI(TAG, "Starting webserver with optimized config: stack=%d, max_handlers=%d", 
+             config.stack_size, config.max_uri_handlers);
     esp_err_t ret = httpd_start(&server_handle, &config);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to start webserver: %s", esp_err_to_name(ret));
