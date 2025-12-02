@@ -113,6 +113,13 @@
             opacity: 0.5;
             pointer-events: none; /* Desabilita cliques na seção inteira */
         }
+        /* Manter o botão de toggle clicável mesmo com a seção desativada */
+        .config-section.disabled .toggle-button,
+        .config-section.disabled h2 .toggle-button {
+            pointer-events: auto;
+            opacity: 1;
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
@@ -524,10 +531,16 @@
                 button.classList.remove('inactive');
                 button.classList.add('active');
                 button.textContent = '✅ Ativo';
+                button.disabled = false;
                 
-                // Reabilita todos os campos do formulário (exceto se for o formulário WiFi, onde readonly/disabled são específicos)
+                // Reabilita todos os campos do formulário (EXCETO o próprio botão de toggle)
                 if (form) {
-                    form.querySelectorAll('input, select, button, textarea').forEach(el => el.disabled = false);
+                    form.querySelectorAll('input, select, button, textarea').forEach(el => {
+                        // Não reabilitar botões de toggle
+                        if (!el.classList.contains('toggle-button')) {
+                            el.disabled = false;
+                        }
+                    });
                 }
                 
                 console.log(`Recurso ${sectionId.toUpperCase()} ATIVADO (UI)`);
@@ -537,10 +550,16 @@
                 button.classList.remove('active');
                 button.classList.add('inactive');
                 button.textContent = '❌ Inativo';
+                button.disabled = false; // manter o botão clicável
                 
-                // Desabilita todos os campos do formulário (para efeito visual/interação)
+                // Desabilita todos os campos do formulário (EXCETO o próprio botão de toggle)
                 if (form) {
-                    form.querySelectorAll('input, select, button, textarea').forEach(el => el.disabled = true);
+                    form.querySelectorAll('input, select, button, textarea').forEach(el => {
+                        // Não desabilitar botões de toggle para permitir reativação
+                        if (!el.classList.contains('toggle-button')) {
+                            el.disabled = true;
+                        }
+                    });
                 }
 
                 console.log(`Recurso ${sectionId.toUpperCase()} DESATIVADO (UI)`);
