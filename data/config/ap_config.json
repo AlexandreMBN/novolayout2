@@ -1,5 +1,5 @@
 {
-	"ssid":	"Esp32-MCT-01",
+	"ssid":	"Combustao-MCT-01",
 	"password":	"12345678",
 	"username":	"admin",
 	"ip":	"192.168.4.1",
