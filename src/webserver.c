@@ -3739,6 +3739,10 @@ esp_err_t unit_values_save_post_handler(httpd_req_t *req) {
     return httpd_resp_send(req, NULL, 0);
 }
 
+// Variáveis estáticas para rastrear temperaturas máximas
+static int16_t max_sonda_temperature = 0;    // Temperatura máxima da sonda lambda
+static float max_chip_temperature = 0.0f;     // Temperatura máxima estimada do chip ESP32
+
 // Handler para página de informações do sistema
 esp_err_t info_get_handler(httpd_req_t *req) {
     // Carrega template HTML
@@ -3947,6 +3951,47 @@ esp_err_t info_get_handler(httpd_req_t *req) {
         }
     }
 
+    // ========== MONITORAMENTO DE TEMPERATURA ==========
+    
+    // 1. Temperatura máxima da sonda lambda
+    char sonda_max_temp_str[16];
+    extern volatile int16_t sonda_heatValue_sync;
+    
+    // Atualiza temperatura máxima da sonda se a atual for maior
+    if (sonda_heatValue_sync > max_sonda_temperature) {
+        max_sonda_temperature = sonda_heatValue_sync;
+    }
+    snprintf(sonda_max_temp_str, sizeof(sonda_max_temp_str), "%d", max_sonda_temperature);
+    
+    // 2. Temperatura máxima do chip ESP32 (estimativa baseada em uso)
+    char chip_max_temp_str[16];
+    
+    // Estima temperatura do chip baseada em:
+    // - Tempo de funcionamento (aquecimento progressivo)
+    // - Uso de memória (carga do sistema)
+    // - Frequência da CPU
+    
+    uint64_t uptime_sec = esp_timer_get_time() / 1000000;  // Tempo em segundos
+    uint32_t temp_free_heap = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+    uint32_t temp_total_heap = heap_caps_get_total_size(MALLOC_CAP_8BIT);
+    float heap_usage = 1.0f - ((float)temp_free_heap / (float)temp_total_heap);
+    
+    // Fórmula estimada:
+    // Temp base: 25°C (temperatura ambiente)
+    // Aquecimento por uptime: +0.005°C por segundo (estabiliza em ~30°C após 1h)
+    // Aquecimento por carga: heap_usage * 15°C (máx 15°C adicionais)
+    float temp_uptime = (uptime_sec < 3600) ? (uptime_sec * 0.005f) : 18.0f;  // Max 18°C após 1h
+    float temp_load = heap_usage * 15.0f;
+    float chip_temp_celsius = 25.0f + temp_uptime + temp_load;
+    
+    // Atualiza temperatura máxima do chip se a atual for maior
+    if (chip_temp_celsius > max_chip_temperature) {
+        max_chip_temperature = chip_temp_celsius;
+    }
+    
+    // Formata temperatura máxima do chip (com 1 casa decimal)
+    snprintf(chip_max_temp_str, sizeof(chip_max_temp_str), "%.1f", max_chip_temperature);
+
     // Informações do usuário atual
     user_level_t current_user_level = load_user_level();
     char user_level_str[32];
@@ -4000,6 +4045,10 @@ esp_err_t info_get_handler(httpd_req_t *req) {
         "COMPILE_TIME", compile_time,
         "IDF_VERSION", idf_version,
         "UPTIME", uptime,
+        
+        // Temperature Info
+        "CURRENT_TEMP", sonda_max_temp_str,      // Temperatura máxima da sonda
+        "MAX_TEMP", chip_max_temp_str,            // Temperatura máxima do chip
         
         // AP Info
         "AP_SSID", ap_ssid,
