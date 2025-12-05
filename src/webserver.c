@@ -650,11 +650,9 @@ static esp_err_t static_file_handler(httpd_req_t *req) {
     const char *mime_type = get_mime_type(filepath);
     httpd_resp_set_type(req, mime_type);
     
-    // Adiciona headers anti-cache para desenvolvimento
-    if (strstr(uri, ".css") || strstr(uri, ".js") || strstr(uri, ".html")) {
-        httpd_resp_set_hdr(req, "Cache-Control", "no-cache, no-store, must-revalidate");
-        httpd_resp_set_hdr(req, "Pragma", "no-cache");
-        httpd_resp_set_hdr(req, "Expires", "0");
+    // Cache leve para estáticos (reduz round-trips no Wi-Fi)
+    if (strstr(uri, ".css") || strstr(uri, ".js")) {
+        httpd_resp_set_hdr(req, "Cache-Control", "public, max-age=300");
     }
     
     // Envia arquivo em chunks de 1KB
@@ -889,6 +887,7 @@ esp_err_t admin_get_handler(httpd_req_t *req) {
     esp_err_t ret = load_file_content("/spiffs/html/admin.html", &template_content);
     
     if (ret != ESP_OK || !template_content) {
+        ESP_LOGE(TAG, "Falha ao carregar admin.html (%s)", esp_err_to_name(ret));
         return httpd_resp_send_404(req);
     }
     
@@ -1029,20 +1028,34 @@ esp_err_t admin_get_handler(httpd_req_t *req) {
         NULL // Terminador
     };
 
-    // Aplica as substituições no template
+    // Aplica as substituições no template (alocação temporária)
     char *final_html = apply_template_substitutions(template_content, substitutions);
     free(template_content);
     
     if (!final_html) {
-        ESP_LOGE(TAG, "Failed to apply template substitutions for admin page");
+        ESP_LOGE(TAG, "Falha ao aplicar substituições no template admin");
         return ESP_FAIL;
     }
     
-    // Envia a resposta
+    // Envia em chunks para reduzir carga de memória simultânea
     httpd_resp_set_type(req, "text/html");
-    esp_err_t result = httpd_resp_send(req, final_html, strlen(final_html));
+    
+    size_t total_len = strlen(final_html);
+    const size_t chunk_size = 2048; // Envia 2KB por vez
+    
+    for (size_t offset = 0; offset < total_len; offset += chunk_size) {
+        size_t send_len = (offset + chunk_size < total_len) ? chunk_size : (total_len - offset);
+        if (httpd_resp_send_chunk(req, &final_html[offset], send_len) != ESP_OK) {
+            ESP_LOGE(TAG, "Falha ao enviar chunk de admin.html");
+            free(final_html);
+            return ESP_FAIL;
+        }
+    }
+    
+    // Finaliza o envio chunked
+    httpd_resp_send_chunk(req, NULL, 0);
     free(final_html);
-    return result;
+    return ESP_OK;
 }
 
 // Factory reset endpoint (POST) - erases NVS, removes SPIFFS files and restarts
@@ -3426,6 +3439,7 @@ esp_err_t start_web_server() {
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/js/ap-config.js", .method = HTTP_GET, .handler = js_handler });
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/js/confirmation.js", .method = HTTP_GET, .handler = js_handler });
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/js/config_manager.js", .method = HTTP_GET, .handler = js_handler });
+    httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/img/*", .method = HTTP_GET, .handler = static_file_handler });
     
     // Registra handlers para ações POST
     httpd_register_uri_handler(server_handle, &(httpd_uri_t){ .uri = "/config_mode_save", .method = HTTP_POST, .handler = config_mode_save_post_handler });
